@@ -1,11 +1,10 @@
 // Nothing is saved: everything disappears when the tab is closed or refreshed.
 
-const PREFIX = "tempchat-v3-";        // avoids clashes with other apps on the shared server
+const PREFIX = "tempchat-v4-";        // avoids clashes with other apps on the shared server
 const MAX_FILE = 50 * 1024 * 1024;    // 50 MB per file
 const CHUNK = 64 * 1024;              // files are sent in small pieces
 const WINDOW = 1024 * 1024;           // how far the sender may run ahead of the receiver
 const EMOJIS = ["😀", "😂", "😊", "😍", "😎", "😢", "👍", "🙏", "🎉", "❤️", "🔥", "✅"];
-const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 const AVATARS = ["tiger.jpg", "fox.svg", "panda.svg", "cat.svg", "rabbit.svg", "bear.svg"];
 
@@ -24,6 +23,8 @@ let sendQueue = [];
 let sending = null;       // file being sent now
 let receiving = null;     // file being received now
 let audio = null;
+let replyingTo = null;    // id of the message I am replying to
+const messages = new Map();   // messages that can be replied to
 
 /* ---------- Helpers ---------- */
 
@@ -42,6 +43,8 @@ function showScreen(id) {
 }
 
 const isValid = (name) => /^[a-z0-9]{3,20}$/.test(name);
+const newId = () => Math.random().toString(36).slice(2, 12);
+const isId = (value) => typeof value === "string" && /^[a-z0-9]{1,20}$/.test(value);
 const readName = (input) => input.value.trim().toLowerCase();
 const nameOf = (conn) => conn.peer.replace(PREFIX, "");
 
@@ -259,9 +262,16 @@ function cancelRequest(message) {
 
 $("cancelButton").addEventListener("click", () => cancelRequest("Request cancelled."));
 
+// A message sent the instant a connection opens can get lost, so repeat it
+// until the other side closes the connection (or give up after a few seconds).
 function sendAndClose(conn, type) {
-  conn.send({ type });
-  setTimeout(() => conn.close(), 1000);   // give the message time to arrive
+  const send = () => conn.open && conn.send({ type });
+  send();
+  const repeat = setInterval(send, 700);
+  setTimeout(() => {
+    clearInterval(repeat);
+    conn.close();
+  }, 6000);
 }
 
 function handleRequest(conn) {
@@ -284,6 +294,7 @@ function handleRequest(conn) {
     $("requestWarning").hidden = $("chatScreen").hidden;
     $("requestDialog").showModal();
     beep();
+    notify("New chat request", `${name} wants to chat`, "request");
   });
 }
 
@@ -293,6 +304,7 @@ function clearIncoming() {
   incoming = null;
   if (old) old.close();
   if ($("requestDialog").open) $("requestDialog").close();
+  clearNotifications("request");
 }
 
 function rejectRequest() {
@@ -340,12 +352,17 @@ function listen(conn) {
 
     if (data.type === "text" && typeof data.text === "string") {
       showTyping(false);
-      addText(data.text.slice(0, 2000), false);
+      const text = data.text.slice(0, 2000);
+      const id = isId(data.id) && !messages.has(data.id) ? data.id : newId();
+      addText(text, false, id, isId(data.replyTo) ? data.replyTo : null);
+      notify(nameOf(conn), text, "message");
     } else if (data.type === "typing") showTyping(true);
     else if (data.type === "bye") endChat(`${nameOf(conn)} ended the chat.`);
     else if (data.type === "file-start") receiveStart(data);
     else if (data.type === "chunk") receiveChunk(data);
     else if (data.type === "progress") sendProgress(data);
+    else if (data.type === "file-cancel") remoteCancel(data);
+    else if (data.type === "screen-stop") remoteScreenStop(data);
     else if (data.type === "call-end") remoteCallEnd(data);
     else if (data.type === "call-state") remoteCallState(data);
   });
@@ -384,6 +401,8 @@ function startChat() {
 function endChat(reason) {
   if (!chatting) return;
   endCall();
+  stopRecording(false);
+  clearReply();
   showTyping(false);
   if ($("endDialog").open) $("endDialog").close();
   chatting = false;
@@ -418,9 +437,15 @@ function clearChat() {
   fileLinks = [];
   $("messages").textContent = "";
   $("messageInput").value = "";
-  $("sendButton").disabled = true;
   toggleEmojis(false);
   clearUnread();
+  stopRecording(false);
+  clearPlayers();
+  closeViewer();
+  clearReply();
+  messages.clear();
+  cancelled.clear();
+  updateComposer();
 }
 
 // Switch the screen between a live chat and an ended one.
@@ -540,7 +565,7 @@ function makeBubble(text, mine) {
   return { bubble, body, meta, time };
 }
 
-function addText(text, mine) {
+function addText(text, mine, id, replyTo) {
   const parts = makeBubble("", mine);
   // Web addresses become links. Everything else stays plain text.
   text.split(/(https?:\/\/[^\s<>"]+)/).forEach((piece, index) => {
@@ -551,17 +576,104 @@ function addText(text, mine) {
     link.rel = "noopener noreferrer";
     parts.body.append(link);
   });
+  registerMessage(id, parts.bubble, { mine, preview: text, replyTo });
   addToChat(parts.bubble, mine);
+}
+
+/* ---------- Replying to a message ---------- */
+
+const authorOf = (item) => (item.mine ? "You" : $("friendName").textContent);
+
+// Remember a message, show what it replies to, and add its reply button.
+function registerMessage(id, bubble, { mine, preview, replyTo }) {
+  if (replyTo) {
+    const original = messages.get(replyTo);
+    const quote = document.createElement("button");
+    quote.type = "button";
+    quote.className = "quote";
+    const who = document.createElement("strong");
+    who.textContent = original ? authorOf(original) : "Reply";
+    const what = document.createElement("span");
+    what.textContent = original ? original.preview : "Original message unavailable";
+    quote.append(who, what);
+    quote.addEventListener("click", () => {
+      if (!original) return;
+      original.bubble.scrollIntoView({ block: "center", behavior: "smooth" });
+      original.bubble.classList.remove("flash");
+      void original.bubble.offsetWidth;   // restart the animation
+      original.bubble.classList.add("flash");
+    });
+    bubble.prepend(quote);
+  }
+
+  messages.set(id, { bubble, mine, preview: preview.slice(0, 120) });
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "reply-button";
+  button.title = "Reply";
+  button.setAttribute("aria-label", "Reply");
+  button.append(makeIcon("reply"));
+  button.addEventListener("click", () => setReply(id));
+  bubble.append(button);
+
+  // On touch screens, swiping a message to the right also replies.
+  let start = null;
+  bubble.addEventListener("touchstart", (event) => {
+    const touch = event.touches[0];
+    start = event.target.closest("input, video") ? null : { x: touch.clientX, y: touch.clientY };
+  }, { passive: true });
+  bubble.addEventListener("touchend", (event) => {
+    if (!start) return;
+    const touch = event.changedTouches[0];
+    if (touch.clientX - start.x > 60 && Math.abs(touch.clientY - start.y) < 35) setReply(id);
+    start = null;
+  });
+}
+
+function setReply(id) {
+  const item = messages.get(id);
+  if (!chatting || !item || recording) return;
+  replyingTo = id;
+  $("replyName").textContent = `Replying to ${item.mine ? "yourself" : authorOf(item)}`;
+  $("replyText").textContent = item.preview;
+  $("replyBar").hidden = false;
+  $("messageInput").focus();
+}
+
+function clearReply() {
+  replyingTo = null;
+  $("replyBar").hidden = true;
+}
+
+// Use the chosen reply once.
+function takeReply() {
+  const id = replyingTo;
+  clearReply();
+  return id;
+}
+
+$("replyCancel").addEventListener("click", clearReply);
+
+// Show Send when there is text, otherwise the microphone.
+function updateComposer() {
+  const empty = !$("messageInput").value.trim();
+  const mic = empty && typeof canRecord === "function" && canRecord();
+  $("sendButton").disabled = empty;
+  $("sendButton").hidden = mic;
+  $("micButton").hidden = !mic;
 }
 
 $("messageForm").addEventListener("submit", (event) => {
   event.preventDefault();
   const text = $("messageInput").value.trim();
   if (!text || !chatting) return;
-  current.send({ type: "text", text });
-  addText(text, true);
+  const id = newId();
+  const replyTo = takeReply();
+  current.send({ type: "text", text, id, replyTo });
+  addText(text, true, id, replyTo);
   $("messageInput").value = "";
-  $("sendButton").disabled = true;
+  updateComposer();
   toggleEmojis(false);
   lastTypingSent = 0;
   $("messageInput").focus();
@@ -574,7 +686,7 @@ function toggleEmojis(show) {
 $("emojiButton").addEventListener("click", () => toggleEmojis($("emojiBar").hidden));
 
 $("messageInput").addEventListener("input", () => {
-  $("sendButton").disabled = !$("messageInput").value.trim();
+  updateComposer();
   if (chatting && $("messageInput").value && Date.now() - lastTypingSent > 1200) {
     lastTypingSent = Date.now();
     current.send({ type: "typing" });
@@ -595,176 +707,6 @@ EMOJIS.forEach((emoji) => {
   $("emojiBar").appendChild(button);
 });
 
-/* ---------- 5. Files ---------- */
-
-function addFileBubble(name, size, mine) {
-  const parts = makeBubble(`${name} (${formatSize(size)})`, mine);
-  parts.body.prepend(makeIcon("file"), " ");
-  const bar = document.createElement("progress");
-  bar.max = 100;
-  bar.value = 0;
-  parts.bubble.insertBefore(bar, parts.meta);
-  const status = (text, icon) => {
-    parts.meta.textContent = `${text} · ${parts.time}`;
-    if (icon) parts.meta.prepend(makeIcon(icon), " ");
-  };
-  status(mine ? "Waiting" : "Receiving");
-  addToChat(parts.bubble, mine);
-
-  return {
-    ...parts,
-    status,
-    progress(done) {
-      const percent = size ? Math.floor((done / size) * 100) : 100;
-      bar.value = percent;
-      status(`${mine ? "Sending" : "Receiving"} ${percent}%`);
-    },
-    finish(text, icon) {
-      bar.remove();
-      status(text, icon);
-    },
-    fail(text) {
-      bar.remove();
-      status(text, "triangle-exclamation");
-    },
-  };
-}
-
-function queueFiles(files) {
-  if (!chatting) return;
-  [...files].forEach((file) => {
-    if (file.size > MAX_FILE) return toast(`${file.name} is too big. The limit is 50 MB.`);
-    sendQueue.push({ file, ui: addFileBubble(file.name, file.size, true) });
-  });
-  sendNext();
-}
-
-// Files are sent one at a time, in pieces, waiting for the receiver to keep up.
-async function sendNext() {
-  if (sending || !chatting || !sendQueue.length) return;
-  const conn = current;
-  const item = sendQueue.shift();
-  const { file } = item;
-  let stopped = false;
-  let wake = null;
-  item.id = Math.random().toString(36).slice(2);
-  item.acked = 0;
-  item.wake = () => wake && wake();
-  item.stop = () => {
-    stopped = true;
-    item.wake();
-  };
-  sending = item;
-
-  try {
-    // Read the first piece before announcing, so unreadable files (folders) fail cleanly.
-    let piece = await file.slice(0, CHUNK).arrayBuffer();
-    if (stopped) return;
-    await conn.send({ type: "file-start", id: item.id, name: file.name, size: file.size, mime: file.type });
-    let offset = 0;
-    while (offset < file.size) {
-      while (!stopped && offset - item.acked >= WINDOW) await new Promise((resolve) => (wake = resolve));
-      if (offset) piece = await file.slice(offset, offset + CHUNK).arrayBuffer();
-      if (stopped) return;
-      await conn.send({ type: "chunk", id: item.id, data: piece });
-      offset += piece.byteLength;
-    }
-  } catch {
-    if (stopped) return;
-    item.ui.fail("Could not send");
-    sending = null;
-    // The receiver cannot finish this file, so the next file-start replaces it.
-    sendNext();
-  }
-}
-
-// The receiver reports how much has arrived.
-function sendProgress(data) {
-  if (!sending || data.id !== sending.id) return;
-  sending.acked = Number(data.received) || 0;
-  if (data.done) {
-    sending.ui.finish("Delivered", "check-double");
-    sending = null;
-    sendNext();
-  } else {
-    sending.ui.progress(sending.acked);
-    sending.wake();
-  }
-}
-
-function receiveStart({ id, name, size, mime }) {
-  if (!Number.isInteger(size) || size < 0 || size > MAX_FILE) return;
-  if (receiving) receiving.ui.fail("Incomplete");
-  const safeName = String(name).slice(0, 200) || "file";
-  receiving = {
-    id, name: safeName, size,
-    mime: IMAGE_TYPES.includes(mime) ? mime : "application/octet-stream",
-    parts: [],
-    received: 0,
-    ui: addFileBubble(safeName, size, false),
-  };
-  if (size === 0) receiveDone();
-}
-
-function receiveChunk({ id, data }) {
-  const file = receiving;
-  if (!file || id !== file.id || !data || !data.byteLength) return;
-  if (file.received + data.byteLength > file.size) return;
-  file.parts.push(data);
-  file.received += data.byteLength;
-  if (file.received === file.size) return receiveDone();
-  file.ui.progress(file.received);
-  current.send({ type: "progress", id, received: file.received });
-}
-
-function receiveDone() {
-  const file = receiving;
-  receiving = null;
-  const url = URL.createObjectURL(new Blob(file.parts, { type: file.mime }));
-  fileLinks.push(url);
-
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = file.name;
-  setLabel(link, "download", `Download ${file.name} (${formatSize(file.size)})`);
-  file.ui.body.replaceChildren(link);
-
-  if (IMAGE_TYPES.includes(file.mime)) {
-    const image = document.createElement("img");
-    image.alt = file.name;
-    image.onload = () => ($("messages").scrollTop = $("messages").scrollHeight);
-    image.onerror = () => image.remove();
-    image.src = url;
-    file.ui.body.prepend(image);
-  }
-  file.ui.finish("Received");
-  current.send({ type: "progress", id: file.id, received: file.size, done: true });
-}
-
-$("attachButton").addEventListener("click", () => $("fileInput").click());
-$("fileInput").addEventListener("change", () => {
-  queueFiles($("fileInput").files);
-  $("fileInput").value = "";
-});
-
-// Drag and drop. Also stops the browser from opening a dropped file and losing the chat.
-const hasFiles = (event) => event.dataTransfer && event.dataTransfer.types.includes("Files");
-
-window.addEventListener("dragover", (event) => {
-  if (!hasFiles(event)) return;
-  event.preventDefault();
-  $("dropHint").hidden = !chatting;
-});
-window.addEventListener("dragleave", (event) => {
-  if (!event.relatedTarget) $("dropHint").hidden = true;
-});
-window.addEventListener("drop", (event) => {
-  if (!hasFiles(event)) return;
-  event.preventDefault();
-  $("dropHint").hidden = true;
-  if (!$("requestDialog").open) queueFiles(event.dataTransfer.files);
-});
-
 /* ---------- 6. Voice and video calls ---------- */
 
 let call = null;                  // the call that is ringing or running
@@ -775,9 +717,13 @@ function getMedia(video) {
 }
 
 function newCall(id, video) {
+  if (recording) {
+    stopRecording(false);
+    toast("Voice recording stopped for the call.");
+  }
   call = {
     id, video, media: null, stream: null, cameras: [], remote: {},
-    ringer: null, timeout: null, clock: null,
+    ringer: null, timeout: null, clock: null, myShare: null, theirShare: null,
   };
   $("voiceButton").disabled = $("videoButton").disabled = true;
   return call;
@@ -813,6 +759,10 @@ function showCallPanel(text) {
   $("muteButton").disabled = $("cameraButton").disabled = true;
   $("cameraButton").hidden = !call.video;
   $("flipButton").hidden = true;
+  $("shareButton").hidden = !canShareScreen();
+  $("shareButton").disabled = true;
+  setControl($("shareButton"), false, "display", "Share");
+  $("shareStatus").hidden = true;
   $("callPanel").hidden = false;
   toggleEmojis(false);
   setCallView(true);
@@ -923,6 +873,7 @@ function watchCall(mine) {
     mine.clock = setInterval(tick, 1000);
     showRemoteState();
     sendCallState();
+    $("shareButton").disabled = false;
   });
 
   const lost = () => call === mine && endCall("Call ended.", "ended");
@@ -962,6 +913,7 @@ async function startCall(video) {
 }
 
 function handleCall(media) {
+  if (media.metadata && media.metadata.kind === "screen") return handleScreen(media);
   const { id, video } = media.metadata || {};
   // Only the person I am chatting with can call me.
   if (!chatting || media.peer !== current.peer || typeof id !== "string") return media.close();
@@ -983,12 +935,14 @@ function handleCall(media) {
   $("callDialog").showModal();
   beep();
   mine.ringer = setInterval(beep, 2000);
+  notify(name, $("callText").textContent, "call");
   mine.timeout = setTimeout(() => endCall("Missed call.", "ended"), 45000);
 }
 
 async function answerCall(withCamera) {
   const mine = call;
   if (!mine || mine.stream || !$("callDialog").open) return;
+  clearNotifications("call");
   clearInterval(mine.ringer);
   clearTimeout(mine.timeout);
   $("callDialog").close();
@@ -1015,6 +969,8 @@ function endCall(message, reason) {
   const old = call;
   if (!old) return;
   call = null;
+  endScreenShare(old);
+  clearNotifications("call");
   clearInterval(old.ringer);
   clearInterval(old.clock);
   clearTimeout(old.timeout);
@@ -1081,7 +1037,8 @@ $("cameraButton").addEventListener("click", () => {
 // Tap the small video to swap the two pictures. Any tap also retries blocked sound.
 $("callPanel").addEventListener("click", (event) => {
   if ($("remoteVideo").srcObject) $("remoteVideo").play().catch(() => {});
-  if (event.target.tagName === "VIDEO") $("callPanel").classList.toggle("swapped");
+  const camera = event.target.id === "localVideo" || event.target.id === "remoteVideo";
+  if (camera && !$("callPanel").classList.contains("show-screen")) $("callPanel").classList.toggle("swapped");
 });
 
 /* ---------- Leaving the page ---------- */

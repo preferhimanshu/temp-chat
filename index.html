@@ -5,16 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <meta name="color-scheme" content="light dark">
   <title>Temp Chat</title>
+  <meta name="description" content="Temporary one-to-one chat, calls and file sharing.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <!-- Screen 1: choose a username -->
   <section id="loginScreen" class="card">
-    <div class="logo"><i class="fa-solid fa-comments" aria-hidden="true"></i></div>
+    <img class="logo" src="icons/icon.svg" alt="" width="92" height="92">
     <h1>Temp Chat</h1>
     <p class="muted">Private one-to-one chat and file sharing. Nothing is saved.</p>
     <p id="inviteNote" class="note" hidden></p>
@@ -24,6 +29,7 @@
       <small id="usernameHint" class="hint">3 to 20 letters or numbers</small>
       <button id="loginButton" disabled><i class="fa-solid fa-arrow-right-to-bracket" aria-hidden="true"></i> <span>Go online</span></button>
     </form>
+    <button type="button" class="secondary install" hidden><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i> <span>Install app</span></button>
   </section>
 
   <!-- Screen 2: find a friend -->
@@ -34,6 +40,10 @@
     <div class="row center">
       <button id="inviteButton" type="button" class="secondary"><i class="fa-solid fa-link" aria-hidden="true"></i> <span>Copy invite link</span></button>
       <button id="offlineButton" type="button" class="secondary"><i class="fa-solid fa-power-off" aria-hidden="true"></i> <span>Go offline</span></button>
+    </div>
+    <div class="row center extras">
+      <button id="notifyButton" type="button" class="secondary" hidden></button>
+      <button type="button" class="secondary install" hidden><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i> <span>Install app</span></button>
     </div>
     <hr>
     <form id="searchForm" class="stack">
@@ -65,6 +75,7 @@
     <!-- Call screen: full view, or a small bar when minimised -->
     <div id="callPanel" role="region" aria-label="Call" hidden>
       <video id="remoteVideo" autoplay playsinline></video>
+      <video id="screenVideo" autoplay playsinline muted></video>
       <video id="localVideo" autoplay playsinline muted title="Tap to swap the videos"></video>
 
       <div class="call-top">
@@ -79,12 +90,14 @@
           <span id="callState" aria-live="polite"></span>
         </div>
         <span id="remoteStatus" class="chip" aria-live="polite" hidden></span>
+        <span id="shareStatus" class="chip" aria-live="polite" hidden></span>
       </div>
 
       <div class="call-controls">
         <button id="muteButton" type="button" class="ctl"><i class="fa-solid fa-microphone" aria-hidden="true"></i> <span>Mute</span></button>
         <button id="cameraButton" type="button" class="ctl"><i class="fa-solid fa-video" aria-hidden="true"></i> <span>Camera off</span></button>
         <button id="flipButton" type="button" class="ctl"><i class="fa-solid fa-camera-rotate" aria-hidden="true"></i> <span>Flip</span></button>
+        <button id="shareButton" type="button" class="ctl"><i class="fa-solid fa-display" aria-hidden="true"></i> <span>Share</span></button>
         <button id="expandButton" type="button" class="ctl"><i class="fa-solid fa-expand" aria-hidden="true"></i> <span>Expand</span></button>
         <button id="hangupButton" type="button" class="ctl end"><i class="fa-solid fa-phone-slash" aria-hidden="true"></i> <span>Hang up</span></button>
       </div>
@@ -98,7 +111,17 @@
     <div id="dropHint" hidden><span><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Drop files to send</span></div>
 
     <footer id="composer">
+      <div id="replyBar" hidden>
+        <div><strong id="replyName"></strong><span id="replyText"></span></div>
+        <button id="replyCancel" type="button" aria-label="Cancel reply" title="Cancel reply"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </div>
       <div id="emojiBar" aria-label="Emojis" hidden></div>
+      <div id="recordBar" hidden>
+        <button id="recordCancel" type="button" class="tool leave" aria-label="Delete recording" title="Delete recording"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+        <span class="record-dot" aria-hidden="true"></span>
+        <span id="recordTime"></span>
+        <button id="recordSend" type="button" class="send" aria-label="Send voice message" title="Send voice message"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i></button>
+      </div>
       <form id="messageForm" class="row">
         <button id="attachButton" type="button" class="tool" aria-label="Attach files (max 50 MB each)" title="Attach files (max 50 MB each)"><i class="fa-solid fa-paperclip" aria-hidden="true"></i></button>
         <input id="fileInput" type="file" multiple hidden>
@@ -107,6 +130,7 @@
           <button id="emojiButton" type="button" aria-label="Emojis" aria-expanded="false" title="Emojis"><i class="fa-regular fa-face-smile" aria-hidden="true"></i></button>
         </div>
         <button id="sendButton" aria-label="Send" title="Send" disabled><i class="fa-solid fa-paper-plane" aria-hidden="true"></i></button>
+        <button id="micButton" type="button" class="send" aria-label="Record voice message" title="Record voice message"><i class="fa-solid fa-microphone" aria-hidden="true"></i></button>
       </form>
     </footer>
 
@@ -149,9 +173,23 @@
     </div>
   </dialog>
 
+  <!-- Full-screen picture viewer -->
+  <dialog id="viewer" aria-labelledby="viewerName">
+    <div class="viewer-top">
+      <span id="viewerName"></span>
+      <a id="viewerDownload" aria-label="Download picture" title="Download"><i class="fa-solid fa-download" aria-hidden="true"></i></a>
+      <button id="viewerClose" type="button" aria-label="Close" title="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    </div>
+    <img id="viewerImage" alt="">
+  </dialog>
+
   <div id="toast" role="status" hidden></div>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="script.js"></script>
+  <script src="script.js?v=6"></script>
+  <script src="files.js?v=6"></script>
+  <script src="voice.js?v=6"></script>
+  <script src="screen.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
