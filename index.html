@@ -2,54 +2,154 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="light dark">
   <title>Temp Chat</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main>
+  <!-- Screen 1: choose a username -->
+  <section id="loginScreen" class="card">
+    <div class="logo"><i class="fa-solid fa-comments" aria-hidden="true"></i></div>
     <h1>Temp Chat</h1>
-    <p id="status" role="status"></p>
+    <p class="muted">Private one-to-one chat and file sharing. Nothing is saved.</p>
+    <p id="inviteNote" class="note" hidden></p>
+    <form id="loginForm" class="stack">
+      <input id="usernameInput" aria-label="Your username" placeholder="Choose a username" maxlength="20"
+             autocomplete="off" autocapitalize="none" spellcheck="false">
+      <small id="usernameHint" class="hint">3 to 20 letters or numbers</small>
+      <button id="loginButton" disabled><i class="fa-solid fa-arrow-right-to-bracket" aria-hidden="true"></i> <span>Go online</span></button>
+    </form>
+  </section>
 
-    <!-- Screen 1: choose a username -->
-    <section id="loginScreen">
-      <form id="loginForm">
-        <input id="usernameInput" placeholder="Choose a username" maxlength="20" autocomplete="off" required>
-        <button id="loginButton">Go online</button>
-      </form>
-      <small>3 to 20 letters or numbers</small>
-    </section>
+  <!-- Screen 2: find a friend -->
+  <section id="homeScreen" class="card" hidden>
+    <div id="myAvatar" class="avatar large" aria-hidden="true"></div>
+    <h2 id="myName"></h2>
+    <p class="muted"><span class="dot"></span> Online</p>
+    <div class="row center">
+      <button id="inviteButton" type="button" class="secondary"><i class="fa-solid fa-link" aria-hidden="true"></i> <span>Copy invite link</span></button>
+      <button id="offlineButton" type="button" class="secondary"><i class="fa-solid fa-power-off" aria-hidden="true"></i> <span>Go offline</span></button>
+    </div>
+    <hr>
+    <form id="searchForm" class="stack">
+      <input id="friendInput" aria-label="Friend's username" placeholder="Friend's username" maxlength="20"
+             autocomplete="off" autocapitalize="none" spellcheck="false">
+      <small id="friendHint" class="hint">Type your friend's exact username</small>
+      <button id="connectButton" disabled><i class="fa-solid fa-user-plus" aria-hidden="true"></i> <span>Connect</span></button>
+    </form>
+    <div id="waitingBox" class="note" hidden>
+      <span class="spinner" aria-hidden="true"></span>
+      <span id="waitingText"></span>
+      <button id="cancelButton" type="button" class="secondary"><i class="fa-solid fa-xmark" aria-hidden="true"></i> <span>Cancel</span></button>
+    </div>
+  </section>
 
-    <!-- Screen 2: find a friend -->
-    <section id="searchScreen" hidden>
-      <p>You are online as <strong id="myName"></strong></p>
-      <form id="searchForm">
-        <input id="friendInput" placeholder="Friend's username" maxlength="20" autocomplete="off" required>
-        <button id="connectButton">Connect</button>
-      </form>
-      <div id="requestBox" hidden>
-        <p><strong id="requestName"></strong> wants to chat</p>
-        <button id="acceptButton" type="button">Accept</button>
-        <button id="rejectButton" type="button" class="secondary">Reject</button>
+  <!-- Screen 3: chat -->
+  <section id="chatScreen" hidden>
+    <header>
+      <div class="presence"><div id="friendAvatar" class="avatar" aria-hidden="true"></div></div>
+      <div class="who">
+        <strong id="friendName"></strong>
+        <small id="chatState" aria-live="polite"></small>
       </div>
-    </section>
+      <button id="voiceButton" type="button" class="tool" aria-label="Voice call" title="Voice call"><i class="fa-solid fa-phone" aria-hidden="true"></i></button>
+      <button id="videoButton" type="button" class="tool" aria-label="Video call" title="Video call"><i class="fa-solid fa-video" aria-hidden="true"></i></button>
+      <button id="leaveButton" type="button" class="tool leave" aria-label="End chat" title="End chat"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i></button>
+    </header>
 
-    <!-- Screen 3: chat -->
-    <section id="chatScreen" hidden>
-      <header>
-        <span>Chat with <strong id="friendName"></strong></span>
-        <button id="leaveButton" type="button" class="secondary">Disconnect</button>
-      </header>
+    <!-- Call screen: full view, or a small bar when minimised -->
+    <div id="callPanel" role="region" aria-label="Call" hidden>
+      <video id="remoteVideo" autoplay playsinline></video>
+      <video id="localVideo" autoplay playsinline muted title="Tap to swap the videos"></video>
+
+      <div class="call-top">
+        <button id="minimizeButton" type="button" aria-label="Show chat" title="Show chat"><i class="fa-solid fa-comment-dots" aria-hidden="true"></i><b id="callUnread" class="badge" hidden></b></button>
+        <span id="callKind"></span>
+      </div>
+
+      <div class="call-info">
+        <div class="pulse"><div id="callPeerAvatar" class="avatar" aria-hidden="true"></div></div>
+        <div class="call-text">
+          <strong id="callPeer"></strong>
+          <span id="callState" aria-live="polite"></span>
+        </div>
+        <span id="remoteStatus" class="chip" aria-live="polite" hidden></span>
+      </div>
+
+      <div class="call-controls">
+        <button id="muteButton" type="button" class="ctl"><i class="fa-solid fa-microphone" aria-hidden="true"></i> <span>Mute</span></button>
+        <button id="cameraButton" type="button" class="ctl"><i class="fa-solid fa-video" aria-hidden="true"></i> <span>Camera off</span></button>
+        <button id="flipButton" type="button" class="ctl"><i class="fa-solid fa-camera-rotate" aria-hidden="true"></i> <span>Flip</span></button>
+        <button id="expandButton" type="button" class="ctl"><i class="fa-solid fa-expand" aria-hidden="true"></i> <span>Expand</span></button>
+        <button id="hangupButton" type="button" class="ctl end"><i class="fa-solid fa-phone-slash" aria-hidden="true"></i> <span>Hang up</span></button>
+      </div>
+    </div>
+
+    <div id="thread">
       <div id="messages" aria-live="polite"></div>
-      <form id="messageForm">
-        <input id="messageInput" placeholder="Type a message" maxlength="2000" autocomplete="off">
-        <button id="sendButton">Send</button>
+      <button id="jumpButton" type="button" aria-label="Go to latest message" hidden><i class="fa-solid fa-arrow-down" aria-hidden="true"></i><b id="jumpCount" class="badge" hidden></b></button>
+    </div>
+    <div id="typing" aria-hidden="true" hidden><span></span><span></span><span></span></div>
+    <div id="dropHint" hidden><span><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Drop files to send</span></div>
+
+    <footer id="composer">
+      <div id="emojiBar" aria-label="Emojis" hidden></div>
+      <form id="messageForm" class="row">
+        <button id="attachButton" type="button" class="tool" aria-label="Attach files (max 50 MB each)" title="Attach files (max 50 MB each)"><i class="fa-solid fa-paperclip" aria-hidden="true"></i></button>
+        <input id="fileInput" type="file" multiple hidden>
+        <div class="field">
+          <input id="messageInput" aria-label="Message" placeholder="Type a message" maxlength="2000" autocomplete="off">
+          <button id="emojiButton" type="button" aria-label="Emojis" aria-expanded="false" title="Emojis"><i class="fa-regular fa-face-smile" aria-hidden="true"></i></button>
+        </div>
+        <button id="sendButton" aria-label="Send" title="Send" disabled><i class="fa-solid fa-paper-plane" aria-hidden="true"></i></button>
       </form>
-      <label>Send a file (max 50 MB)
-        <input id="fileInput" type="file">
-      </label>
-    </section>
-  </main>
+    </footer>
+
+    <div id="endedBar" hidden>
+      <span>This chat has ended</span>
+      <button id="homeButton" type="button"><i class="fa-solid fa-house" aria-hidden="true"></i> <span>Back to home</span></button>
+    </div>
+  </section>
+
+  <!-- Incoming request popup -->
+  <dialog id="requestDialog" aria-labelledby="requestText">
+    <div id="requestAvatar" class="avatar large" aria-hidden="true"></div>
+    <p id="requestText"><strong id="requestName"></strong> wants to chat</p>
+    <p id="requestWarning" class="muted" hidden>Accepting will clear the chat on your screen.</p>
+    <div class="row center">
+      <button id="rejectButton" type="button" class="secondary"><i class="fa-solid fa-xmark" aria-hidden="true"></i> <span>Reject</span></button>
+      <button id="acceptButton" type="button"><i class="fa-solid fa-check" aria-hidden="true"></i> <span>Accept</span></button>
+    </div>
+  </dialog>
+
+  <!-- Incoming call screen -->
+  <dialog id="callDialog" aria-labelledby="callName callText">
+    <div class="pulse ringing"><div id="callAvatar" class="avatar" aria-hidden="true"></div></div>
+    <strong id="callName"></strong>
+    <p id="callText"></p>
+    <div class="call-controls">
+      <button id="declineButton" type="button" class="ctl end"><i class="fa-solid fa-phone-slash" aria-hidden="true"></i> <span>Decline</span></button>
+      <button id="voiceAnswerButton" type="button" class="ctl"><i class="fa-solid fa-microphone" aria-hidden="true"></i> <span>Voice only</span></button>
+      <button id="answerButton" type="button" class="ctl go"><i class="fa-solid fa-phone" aria-hidden="true"></i> <span>Answer</span></button>
+    </div>
+  </dialog>
+
+  <!-- Confirm before ending a chat -->
+  <dialog id="endDialog" aria-labelledby="endText">
+    <p id="endText"><strong>End this chat?</strong></p>
+    <p class="muted">Any call or file transfer will stop.</p>
+    <div class="row center">
+      <button id="stayButton" type="button" class="secondary">Keep chatting</button>
+      <button id="endButton" type="button" class="danger">End chat</button>
+    </div>
+  </dialog>
+
+  <div id="toast" role="status" hidden></div>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="script.js"></script>
