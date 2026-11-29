@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Temp Chat</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Temp Chat</h1>
+    <p id="status" role="status"></p>
+
+    <!-- Screen 1: choose a username -->
+    <section id="loginScreen">
+      <form id="loginForm">
+        <input id="usernameInput" placeholder="Choose a username" maxlength="20" autocomplete="off" required>
+        <button id="loginButton">Go online</button>
+      </form>
+      <small>3 to 20 letters or numbers</small>
+    </section>
+
+    <!-- Screen 2: find a friend -->
+    <section id="searchScreen" hidden>
+      <p>You are online as <strong id="myName"></strong></p>
+      <form id="searchForm">
+        <input id="friendInput" placeholder="Friend's username" maxlength="20" autocomplete="off" required>
+        <button id="connectButton">Connect</button>
+      </form>
+      <div id="requestBox" hidden>
+        <p><strong id="requestName"></strong> wants to chat</p>
+        <button id="acceptButton" type="button">Accept</button>
+        <button id="rejectButton" type="button" class="secondary">Reject</button>
+      </div>
+    </section>
+
+    <!-- Screen 3: chat -->
+    <section id="chatScreen" hidden>
+      <header>
+        <span>Chat with <strong id="friendName"></strong></span>
+        <button id="leaveButton" type="button" class="secondary">Disconnect</button>
+      </header>
+      <div id="messages" aria-live="polite"></div>
+      <form id="messageForm">
+        <input id="messageInput" placeholder="Type a message" maxlength="2000" autocomplete="off">
+        <button id="sendButton">Send</button>
+      </form>
+      <label>Send a file (max 50 MB)
+        <input id="fileInput" type="file">
+      </label>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,120 @@
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  padding: 16px;
+  font-family: system-ui, sans-serif;
+  background: #eef1f5;
+  color: #1c2430;
+}
+
+main {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 20px;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+}
+
+h1 {
+  margin-top: 0;
+}
+
+form,
+header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+header {
+  justify-content: space-between;
+}
+
+input:not([type="file"]) {
+  flex: 1;
+  min-width: 0;
+  padding: 10px;
+  font-size: 16px;
+  border: 1px solid #bcc5d1;
+  border-radius: 8px;
+}
+
+button {
+  padding: 10px 14px;
+  font-size: 15px;
+  color: #fff;
+  background: #2563eb;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+button.secondary {
+  background: #64748b;
+}
+
+button:disabled,
+input:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#status {
+  min-height: 1.2em;
+  color: #475569;
+}
+
+#requestBox {
+  margin-top: 16px;
+  padding: 12px;
+  background: #fef9c3;
+  border-radius: 8px;
+}
+
+#messages {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 50vh;
+  margin: 12px 0;
+  padding: 10px;
+  overflow-y: auto;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.message {
+  align-self: flex-start;
+  max-width: 80%;
+  padding: 8px 12px;
+  background: #e2e8f0;
+  border-radius: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.message.mine {
+  align-self: flex-end;
+  background: #dbeafe;
+}
+
+label {
+  display: block;
+  margin-top: 12px;
+  font-size: 14px;
+}
+
+label input {
+  display: block;
+  max-width: 100%;
+  margin-top: 6px;
+}
