@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <!-- Screen 1: choose a username -->
@@ -91,6 +91,11 @@
         </div>
         <span id="remoteStatus" class="chip" aria-live="polite" hidden></span>
         <span id="shareStatus" class="chip" aria-live="polite" hidden></span>
+        <div id="micCheck" hidden>
+          <i class="fa-solid fa-microphone" aria-hidden="true"></i>
+          <div id="micMeter" role="img" aria-label="Your microphone level"><span></span></div>
+          <select id="micSelect" aria-label="Choose microphone"></select>
+        </div>
       </div>
 
       <div class="call-controls">
@@ -186,10 +191,10 @@
   <div id="toast" role="status" hidden></div>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="script.js?v=6"></script>
-  <script src="files.js?v=6"></script>
-  <script src="voice.js?v=6"></script>
-  <script src="screen.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="script.js?v=7"></script>
+  <script src="files.js?v=7"></script>
+  <script src="voice.js?v=7"></script>
+  <script src="screen.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

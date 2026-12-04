@@ -712,9 +712,104 @@ EMOJIS.forEach((emoji) => {
 let call = null;                  // the call that is ringing or running
 const endedCalls = new Set();     // calls cancelled before they reached me
 
-function getMedia(video) {
-  return navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: "user" } : false });
+let preferredMic = null;          // microphone chosen in this call screen (not saved)
+
+// Clean voice settings. Laptops often have several microphones, so the choice can be changed.
+function micSettings(deviceId) {
+  const settings = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+  if (deviceId) settings.deviceId = { exact: deviceId };
+  return settings;
 }
+
+async function getMedia(video) {
+  const camera = video ? { facingMode: "user" } : false;
+  // If the chosen microphone has been unplugged, fall back to the default one.
+  const first = preferredMic ? micSettings(preferredMic) : micSettings();
+  return navigator.mediaDevices.getUserMedia({ audio: first, video: camera })
+    .catch(() => navigator.mediaDevices.getUserMedia({ audio: micSettings(), video: camera }));
+}
+
+/* ----- Microphone level and choice ----- */
+
+function stopMeter(mine) {
+  clearInterval(mine.meter);
+  clearTimeout(mine.silence);
+  if (mine.meterSource) mine.meterSource.disconnect();
+  mine.meter = mine.meterSource = null;
+}
+
+function startMeter(mine) {
+  stopMeter(mine);
+  const track = mine.stream && mine.stream.getAudioTracks()[0];
+  if (!track || !audio) return;
+  audio.resume();
+  const analyser = audio.createAnalyser();
+  analyser.fftSize = 512;
+  mine.meterSource = audio.createMediaStreamSource(new MediaStream([track]));
+  mine.meterSource.connect(analyser);
+  const samples = new Uint8Array(analyser.fftSize);
+  const bar = document.querySelector("#micMeter span");
+  let loud = Date.now();
+
+  mine.meter = setInterval(() => {
+    analyser.getByteTimeDomainData(samples);
+    const peak = samples.reduce((top, value) => Math.max(top, Math.abs(value - 128)), 0) / 128;
+    bar.style.width = Math.min(100, peak * 300) + "%";
+    if (peak > 0.02 || !track.enabled) loud = Date.now();
+    // Nothing heard for a while: probably the wrong microphone.
+    if (Date.now() - loud > 7000 && !mine.warned) {
+      mine.warned = true;
+      toast("Your microphone seems silent. Choose another one from the list on the call screen.");
+    }
+  }, 100);
+}
+
+async function fillMicList(mine) {
+  const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+  if (call !== mine) return;
+  const mics = devices.filter((device) => device.kind === "audioinput" && device.deviceId);
+  const current = mine.stream.getAudioTracks()[0];
+  const currentId = current && current.getSettings().deviceId;
+  $("micSelect").replaceChildren(...mics.map((mic, index) => {
+    const option = document.createElement("option");
+    option.value = mic.deviceId;
+    option.textContent = mic.label || `Microphone ${index + 1}`;
+    option.selected = mic.deviceId === currentId;
+    return option;
+  }));
+  $("micCheck").hidden = !current;
+  $("micSelect").hidden = mics.length < 2;
+}
+
+async function changeMic() {
+  const mine = call;
+  if (!mine || !mine.stream || mine.switchingMic) return;
+  const old = mine.stream.getAudioTracks()[0];
+  const sender = mine.media.peerConnection.getSenders().find((item) => item.track === old);
+  if (!old || !sender) return;
+  mine.switchingMic = true;
+  const wasOn = old.enabled;
+  try {
+    const fresh = await navigator.mediaDevices.getUserMedia({ audio: micSettings($("micSelect").value) });
+    const track = fresh.getAudioTracks()[0];
+    if (call !== mine) return track.stop();
+    track.enabled = wasOn;
+    await sender.replaceTrack(track);
+    mine.stream.removeTrack(old);
+    old.stop();
+    mine.stream.addTrack(track);
+    preferredMic = $("micSelect").value;
+    mine.warned = false;
+    startMeter(mine);
+  } catch {
+    toast("Could not use that microphone.");
+    fillMicList(mine);
+  } finally {
+    mine.switchingMic = false;
+  }
+}
+
+$("micSelect").addEventListener("change", changeMic);
 
 function newCall(id, video) {
   if (recording) {
@@ -763,6 +858,7 @@ function showCallPanel(text) {
   $("shareButton").disabled = true;
   setControl($("shareButton"), false, "display", "Share");
   $("shareStatus").hidden = true;
+  $("micCheck").hidden = true;
   $("callPanel").hidden = false;
   toggleEmojis(false);
   setCallView(true);
@@ -778,6 +874,8 @@ async function useStream(mine, stream) {
   mine.stream = stream;
   $("localVideo").srcObject = stream;
   $("muteButton").disabled = false;
+  startMeter(mine);
+  fillMicList(mine);
   const hasVideo = stream.getVideoTracks().length > 0;
   $("cameraButton").disabled = !hasVideo;
   $("callPanel").classList.toggle("no-preview", !hasVideo);
@@ -975,6 +1073,7 @@ function endCall(message, reason) {
   clearInterval(old.clock);
   clearTimeout(old.timeout);
   if (reason && chatting) current.send({ type: "call-end", id: old.id, reason });
+  stopMeter(old);
   if (old.stream) old.stream.getTracks().forEach((track) => track.stop());
   if (old.media) old.media.close();
   $("remoteVideo").srcObject = $("localVideo").srcObject = null;

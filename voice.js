@@ -25,7 +25,7 @@ async function startRecording() {
   $("recordSend").disabled = true;
 
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: micSettings(preferredMic) }).catch(() => navigator.mediaDevices.getUserMedia({ audio: micSettings() }));
     // It may have been cancelled while the permission question was open.
     if (recording !== mine) return stream.getTracks().forEach((track) => track.stop());
     mine.stream = stream;
